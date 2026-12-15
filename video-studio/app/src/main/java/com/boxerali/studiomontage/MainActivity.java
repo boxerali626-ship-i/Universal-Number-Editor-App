@@ -4,6 +4,10 @@ import android.app.*;
 import android.os.*;
 import android.content.*;
 import android.graphics.*;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
+import android.media.MediaCodec;
 import android.net.Uri;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
@@ -21,7 +25,8 @@ public class MainActivity extends Activity {
     private Uri currentVideo, currentImageUri;
     private LinearLayout root;
     private TextView status;
-    private final int PICK_IMAGE=10, PICK_VIDEO=11;
+    private final int PICK_IMAGE=10, PICK_VIDEO=11, SAVE_TRIMMED_VIDEO=12;
+    private long trimStartUs=0, trimEndUs=0;
     private String activeFilter="أصلي";
     private float brightness=0f, contrast=1f;
 
@@ -76,6 +81,7 @@ public class MainActivity extends Activity {
         page.addView(photoTools);
         page.addView(aiCut,new LinearLayout.LayoutParams(-1,dp(52)));
         Button quota=btn("فحص عدد الصور المتبقية مجاناً"); quota.setOnClickListener(v->checkAiQuota()); page.addView(quota,new LinearLayout.LayoutParams(-1,dp(50)));
+        Button trim=btn("قص الفيديو وحفظ المقطع"); trim.setOnClickListener(v->showTrimDialog()); page.addView(trim,new LinearLayout.LayoutParams(-1,dp(54)));
         LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
         Button play=btn("تشغيل / إيقاف"); play.setOnClickListener(v->{ if(currentVideo!=null){if(video.isPlaying())video.pause();else video.start();} else toast("اختَر فيديو أولاً");});
         Button save=btn("حفظ الصورة"); save.setOnClickListener(v->saveImage());
@@ -91,6 +97,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req,int res,Intent data){
         super.onActivityResult(req,res,data); if(res!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
+        if(req==SAVE_TRIMMED_VIDEO){ exportTrimmedVideo(uri); return; }
         try { getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch(Exception ignored){}
         if(req==PICK_IMAGE){ currentImageUri=uri; try(InputStream in=getContentResolver().openInputStream(uri)){
             BitmapFactory.Options o=new BitmapFactory.Options(); o.inJustDecodeBounds=true;
@@ -102,6 +109,69 @@ public class MainActivity extends Activity {
             if(original!=null){ video.setVisibility(View.GONE); image.setVisibility(View.VISIBLE); applyFilter("أصلي"); status.setText("تم تحميل الصورة"); }
         }catch(Exception e){toast("تعذّر فتح الصورة");}}
         else if(req==PICK_VIDEO){ currentVideo=uri; image.setVisibility(View.GONE); video.setVisibility(View.VISIBLE); video.setVideoURI(uri); video.setOnPreparedListener(mp->{status.setText("الفيديو جاهز للمعاينة"); mp.setLooping(false);}); video.start(); }
+    }
+    private void showTrimDialog(){
+        if(currentVideo==null){toast("اختَر فيديو أولاً");return;}
+        EditText start=new EditText(this); start.setHint("بداية المقطع بالثواني"); start.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL); start.setText("0");
+        EditText end=new EditText(this); end.setHint("نهاية المقطع بالثواني"); end.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(20),dp(8),dp(20),dp(4)); box.addView(text("حدد وقت البداية والنهاية بالثواني. القص يحافظ على جودة الفيديو الأصلية قدر الإمكان.",13,Color.WHITE)); box.addView(start); box.addView(end);
+        new AlertDialog.Builder(this).setTitle("قص الفيديو").setView(box).setNegativeButton("إلغاء",null).setPositiveButton("متابعة",(d,w)->{
+            try{
+                double a=Double.parseDouble(start.getText().toString().trim());
+                double b=Double.parseDouble(end.getText().toString().trim());
+                if(a<0||b<=a||b-a<0.2)throw new IllegalArgumentException();
+                trimStartUs=(long)(a*1000000d); trimEndUs=(long)(b*1000000d);
+                Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT); create.addCategory(Intent.CATEGORY_OPENABLE); create.setType("video/mp4"); create.putExtra(Intent.EXTRA_TITLE,"Studio_Trim_"+System.currentTimeMillis()+".mp4"); startActivityForResult(create,SAVE_TRIMMED_VIDEO);
+            }catch(Exception ex){toast("أدخل وقت بداية ونهاية صحيحين");}
+        }).show();
+    }
+    private void exportTrimmedVideo(Uri destination){
+        status.setText("يجري قص الفيديو وحفظ المقطع...");
+        new Thread(()->{
+            File temp=null; MediaExtractor extractor=null; MediaMuxer muxer=null;
+            try{
+                temp=File.createTempFile("studio_trim_",".mp4",getCacheDir());
+                extractor=new MediaExtractor(); extractor.setDataSource(this,currentVideo,null);
+                int count=extractor.getTrackCount(); int[] map=new int[count]; java.util.Arrays.fill(map,-1);
+                int maxSize=1024*1024; boolean hasTrack=false;
+                muxer=new MediaMuxer(temp.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                for(int i=0;i<count;i++){
+                    MediaFormat format=extractor.getTrackFormat(i);
+                    String mime=format.getString(MediaFormat.KEY_MIME);
+                    if(mime!=null&&(mime.startsWith("video/")||mime.startsWith("audio/"))){
+                        map[i]=muxer.addTrack(format); hasTrack=true;
+                        if(format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE))maxSize=Math.max(maxSize,format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE));
+                        if(mime.startsWith("video/")&&format.containsKey("rotation-degrees")){try{muxer.setOrientationHint(format.getInteger("rotation-degrees"));}catch(Exception ignored){}}
+                    }
+                }
+                if(!hasTrack)throw new IOException("لم يتم العثور على مسار صوت أو فيديو");
+                muxer.start(); ByteBuffer buffer=ByteBuffer.allocateDirect(maxSize); MediaCodec.BufferInfo info=new MediaCodec.BufferInfo(); long lastWritten=-1;
+                for(int i=0;i<count;i++)if(map[i]>=0){
+                    extractor.selectTrack(i); extractor.seekTo(trimStartUs,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+                    while(true){
+                        buffer.clear(); int size=extractor.readSampleData(buffer,0); if(size<0)break;
+                        long time=extractor.getSampleTime(); if(time<0||time>trimEndUs)break;
+                        if(time>=trimStartUs){info.set(0,size,time-trimStartUs,extractor.getSampleFlags());muxer.writeSampleData(map[i],buffer,info);lastWritten=Math.max(lastWritten,time);}
+                        if(!extractor.advance())break;
+                    }
+                    extractor.unselectTrack(i);
+                }
+                muxer.stop(); muxer.release(); muxer=null; extractor.release(); extractor=null;
+                if(lastWritten<trimStartUs)throw new IOException("لم توجد بيانات ضمن الوقت المحدد");
+                try(InputStream in=new FileInputStream(temp); OutputStream out=getContentResolver().openOutputStream(destination)){
+                    if(out==null)throw new IOException("تعذّر فتح مكان الحفظ");
+                    byte[] bytes=new byte[16384]; int n; while((n=in.read(bytes))!=-1)out.write(bytes,0,n); out.flush();
+                }
+                runOnUiThread(()->{status.setText("تم قص الفيديو وحفظ المقطع الجديد");toast("تم حفظ الفيديو المقصوص");});
+            }catch(Exception e){
+                String msg=e.getMessage()==null?"تعذّر قص الفيديو":e.getMessage();
+                runOnUiThread(()->{status.setText("فشل القص: "+msg);toast("تعذّر قص الفيديو");});
+            }finally{
+                if(muxer!=null){try{muxer.release();}catch(Exception ignored){}}
+                if(extractor!=null){try{extractor.release();}catch(Exception ignored){}}
+                if(temp!=null)temp.delete();
+            }
+        }).start();
     }
     private void applyFilter(String filter){
         if(original==null){toast("اختَر صورة أولاً");return;} activeFilter=filter;
