@@ -19,6 +19,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private final int PICK_IMAGE=10, PICK_VIDEO=11;
     private String activeFilter="أصلي";
+    private float brightness=0f, contrast=1f;
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -58,12 +59,21 @@ public class MainActivity extends Activity {
         String[] names={"أصلي","أبيض وأسود","دافئ","سينمائي"};
         for(String name:names){ Button f=btn(name); f.setOnClickListener(v->applyFilter(name)); filters.addView(f,new LinearLayout.LayoutParams(0,dp(52),1)); }
         page.addView(filters);
+        page.addView(text("أدوات إضافية للصور",18,Color.WHITE));
+        LinearLayout photoTools=new LinearLayout(this); photoTools.setOrientation(LinearLayout.HORIZONTAL);
+        Button rotate=btn("تدوير 90°"); rotate.setOnClickListener(v->rotateImage());
+        Button improve=btn("تحسين تلقائي"); improve.setOnClickListener(v->autoImprove());
+        Button addText=btn("إضافة كتابة"); addText.setOnClickListener(v->addText());
+        photoTools.addView(rotate,new LinearLayout.LayoutParams(0,dp(52),1));
+        photoTools.addView(improve,new LinearLayout.LayoutParams(0,dp(52),1));
+        photoTools.addView(addText,new LinearLayout.LayoutParams(0,dp(52),1));
+        page.addView(photoTools);
         LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
-        Button play=btn("تشغيل الفيديو"); play.setOnClickListener(v->{ if(currentVideo!=null){video.start();} else toast("اختَر فيديو أولاً");});
+        Button play=btn("تشغيل / إيقاف"); play.setOnClickListener(v->{ if(currentVideo!=null){if(video.isPlaying())video.pause();else video.start();} else toast("اختَر فيديو أولاً");});
         Button save=btn("حفظ الصورة"); save.setOnClickListener(v->saveImage());
         tools.addView(play,new LinearLayout.LayoutParams(0,dp(54),1)); tools.addView(save,new LinearLayout.LayoutParams(0,dp(54),1));
         page.addView(tools);
-        page.addView(text("المرحلة الأولى: استيراد ومعاينة وفلاتر صور وحفظها. أدوات قص ودمج الفيديو والذكاء الاصطناعي قيد التطوير.",12,0xffaeb5cc));
+        page.addView(text("يمكنك تدوير الصورة وتحسين ألوانها وإضافة كتابة وحفظ النتيجة. تحرير الفيديو المتقدم والذكاء الاصطناعي الحقيقي قيد التطوير.",12,0xffaeb5cc));
         scroll.addView(page); root.addView(scroll); setContentView(root);
     }
     private void pick(int type){
@@ -108,6 +118,41 @@ public class MainActivity extends Activity {
             try(OutputStream os=getContentResolver().openOutputStream(out)){edited.compress(Bitmap.CompressFormat.JPEG,94,os);}
             toast("تم حفظ الصورة في المعرض");
         }catch(Exception e){toast("تعذّر حفظ الصورة");}
+    }
+
+    private void rotateImage(){
+        if(original==null){toast("اختَر صورة أولاً");return;}
+        Matrix matrix=new Matrix(); matrix.postRotate(90);
+        Bitmap rotated=Bitmap.createBitmap(original,0,0,original.getWidth(),original.getHeight(),matrix,true);
+        original.recycle(); original=rotated; applyFilter(activeFilter);
+    }
+    private void autoImprove(){
+        if(original==null){toast("اختَر صورة أولاً");return;}
+        Bitmap out=Bitmap.createBitmap(original.getWidth(),original.getHeight(),Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(out); Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        ColorMatrix cm=new ColorMatrix(new float[]{
+            1.08f,0,0,0,4, 0,1.08f,0,0,4, 0,0,1.08f,0,4, 0,0,0,1,0
+        });
+        paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
+        canvas.drawBitmap(original,0,0,paint);
+        if(edited!=null&&!edited.isRecycled())edited.recycle();
+        edited=out; image.setImageBitmap(edited); status.setText("تم تطبيق تحسين ألوان تلقائي (محلي)");
+    }
+    private void addText(){
+        if(edited==null){toast("اختَر صورة أولاً وطبّق فلتر");return;}
+        EditText input=new EditText(this); input.setHint("اكتب النص على الصورة");
+        new AlertDialog.Builder(this).setTitle("إضافة كتابة").setView(input)
+            .setNegativeButton("إلغاء",null).setPositiveButton("إضافة",(d,w)->{
+                String value=input.getText().toString().trim(); if(value.isEmpty())return;
+                Bitmap out=edited.copy(Bitmap.Config.ARGB_8888,true);
+                Canvas canvas=new Canvas(out); Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setColor(Color.WHITE); p.setTextSize(Math.max(32,out.getWidth()/18f));
+                p.setShadowLayer(4,2,2,Color.BLACK);
+                float x=out.getWidth()*0.06f, y=out.getHeight()*0.90f;
+                canvas.drawText(value,x,y,p);
+                if(edited!=null&&!edited.isRecycled())edited.recycle();
+                edited=out; image.setImageBitmap(edited); status.setText("تمت إضافة الكتابة");
+            }).show();
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
 }
