@@ -40,6 +40,15 @@ jobs:
         run: |
           unzip -q Universal_Number_Editor_V1_V1.2_Source.zip -d source
 
+      - name: Inspect current app source
+        run: |
+          echo '===== README_AR.md ====='
+          cat source/Universal_Number_Editor_V1/README_AR.md
+          echo '===== MainActivity.kt ====='
+          cat source/Universal_Number_Editor_V1/app/src/main/java/com/example/universalnumbereditor/MainActivity.kt
+          echo '===== AndroidManifest.xml ====='
+          cat source/Universal_Number_Editor_V1/app/src/main/AndroidManifest.xml
+
       - name: Configure Android Gradle Plugin and Kotlin
         run: |
           sed -i 's/8.13.2/9.4.1/g; s/8.13.1/9.4.1/g; s/9.6.0/9.4.1/g' source/Universal_Number_Editor_V1/build.gradle.kts
