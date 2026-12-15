@@ -28,8 +28,8 @@ jobs:
       - name: Install Android API 37
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-37.0"
-          ln -s "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37"
+          sdkmanager "platforms;android-37.2"
+          ln -s "$ANDROID_HOME/platforms/android-37.2" "$ANDROID_HOME/platforms/android-37"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -45,6 +45,14 @@ jobs:
           sed -i 's/8.13.2/9.4.1/g; s/8.13.1/9.4.1/g; s/9.6.0/9.4.1/g' source/Universal_Number_Editor_V1/build.gradle.kts
           sed -i '/org.jetbrains.kotlin.android/d' source/Universal_Number_Editor_V1/app/build.gradle.kts
           sed -i '/kotlinOptions/d' source/Universal_Number_Editor_V1/app/build.gradle.kts
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('source/Universal_Number_Editor_V1/app/build.gradle.kts')
+          s = p.read_text()
+          if 'compileSdk = 36' not in s:
+              raise SystemExit('Expected compileSdk = 36 was not found')
+          p.write_text(s.replace('compileSdk = 36', 'compileSdk = 37\\n    compileSdkMinor = 2', 1))
+          PY
           cat >> source/Universal_Number_Editor_V1/app/build.gradle.kts <<'KOTLIN'
           kotlin {
               compilerOptions {
