@@ -44,7 +44,14 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER); t.setPadding(dp(8),dp(10),dp(8),dp(10)); return t;
     }
     private Button btn(String s){
-        Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(14); return b;
+        Button b=new Button(this);
+        b.setText(s); b.setAllCaps(false); b.setTextSize(14);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(49, 92, 170)));
+        b.setMinHeight(dp(48));
+        b.setPadding(dp(8),dp(8),dp(8),dp(8));
+        b.setElevation(dp(2));
+        return b;
     }
     private void buildUi(){
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
@@ -309,9 +316,10 @@ public class MainActivity extends Activity {
         keyInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD); keyInput.setText(previous);
         LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(18),dp(8),dp(18),dp(4));
         box.addView(text("أدخل مفتاح ClearBackdrop المجاني مرة واحدة؛ سيُحفظ على هذا الجهاز.",13,Color.WHITE)); box.addView(keyInput);
-        new AlertDialog.Builder(this).setTitle("إعداد مفتاح الخدمة").setView(box).setNegativeButton("إلغاء",null)
-          .setNeutralButton("الحصول على مفتاح",(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://clearbackdrop.com/api-docs")));}catch(Exception e){toast("افتح موقع ClearBackdrop");}})
-          .setPositiveButton("حفظ واستخدام",(d,w)->{String key=keyInput.getText().toString().trim(); if(key.isEmpty()){toast("أدخل مفتاح الخدمة أولاً");return;} getPreferences(MODE_PRIVATE).edit().putString("clearbackdrop_key",key).apply(); if(currentImageUri!=null)sendImageForBackgroundRemoval(key,currentImageUri);}).show();
+        new AlertDialog.Builder(this).setTitle("إزالة الخلفية بالذكاء الاصطناعي").setView(box)
+          .setMessage("تنبيه: هذه الميزة تعتمد على خدمة خارجية وتتطلب مفتاح API خاصاً بها. لا تحتاج بقية أدوات الصور والفيديو إلى مفتاح أو رابط.")
+          .setNegativeButton("ليس الآن",null)
+          .setPositiveButton("حفظ واستخدام",(d,w)->{String key=keyInput.getText().toString().trim(); if(key.isEmpty()){toast("هذه الميزة اختيارية؛ اتركها واستخدم أدوات التحرير الأخرى");return;} getPreferences(MODE_PRIVATE).edit().putString("clearbackdrop_key",key).apply(); if(currentImageUri!=null)sendImageForBackgroundRemoval(key,currentImageUri);}).show();
     }
     private void sendImageForBackgroundRemoval(String key,Uri uri){
       status.setText("يجري إرسال الصورة لمعالج الذكاء الاصطناعي...");
