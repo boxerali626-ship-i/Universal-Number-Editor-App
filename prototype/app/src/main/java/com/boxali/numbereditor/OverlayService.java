@@ -116,8 +116,10 @@ public class OverlayService extends Service {
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+        0,
         PixelFormat.TRANSLUCENT);
+
+    { params.gravity = Gravity.TOP | Gravity.START; params.x = 24; params.y = 120; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         return START_NOT_STICKY;
