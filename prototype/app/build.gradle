@@ -1,7 +1,7 @@
 plugins { id 'com.android.application' }
 
 android {
-    namespace 'com.boxerali.numbereditor'
+    namespace 'com.boxali.numbereditor'
     compileSdk 35
     defaultConfig {
         applicationId 'com.boxerali.numbereditor'
