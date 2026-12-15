@@ -367,19 +367,19 @@ public class MainActivity extends Activity {
                 final String message;
                 if(code>=200&&code<300){
                     StringBuilder detail=new StringBuilder("حالة المفتاح: صالح");
-                    detail.append("\\nالخطة المجانية: 80 صورة يومياً و40 صورة بالساعة");
-                    if(remaining!=null)detail.append("\\nالمتبقي في الساعة: ").append(remaining).append(" صورة");
-                    if(limit!=null)detail.append("\\nحد الفترة الحالية: ").append(limit).append(" صورة");
+                    detail.append("\nالخطة المجانية: 80 صورة يومياً و40 صورة بالساعة");
+                    if(remaining!=null)detail.append("\nالمتبقي في الساعة: ").append(remaining).append(" صورة");
+                    if(limit!=null)detail.append("\nحد الفترة الحالية: ").append(limit).append(" صورة");
                     if(reset!=null){
                         try{
                             long seconds=Math.max(0,Long.parseLong(reset));
                             long hours=seconds/3600, minutes=(seconds%3600)/60;
-                            detail.append("\\nتجديد الرصيد بعد: ");
+                            detail.append("\nتجديد الرصيد بعد: ");
                             if(hours>0)detail.append(hours).append(" ساعة و");
                             detail.append(minutes).append(" دقيقة");
-                        }catch(Exception ignored){detail.append("\\nوقت إعادة التصفير: ").append(reset);}
+                        }catch(Exception ignored){detail.append("\nوقت إعادة التصفير: ").append(reset);}
                     }
-                    if(remaining==null&&!body.isEmpty())detail.append("\\nتفاصيل الخدمة: ").append(body);
+                    if(remaining==null&&!body.isEmpty())detail.append("\nتفاصيل الخدمة: ").append(body);
                     message=detail.toString();
                 }else if(code==401)message="مفتاح الخدمة غير صحيح أو غير مقبول. غيّره من إعداد مفتاح الخدمة.";
                 else if(code==403)message="مفتاح الخدمة ملغى من الموقع. أدخل مفتاحاً جديداً.";
