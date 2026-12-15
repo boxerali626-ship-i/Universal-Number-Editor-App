@@ -31,11 +31,15 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.6.0'
 
       - name: Extract project
         run: |
           unzip -q Universal_Number_Editor_V1_V1.2_Source.zip -d source
+
+      - name: Use stable Android Gradle Plugin
+        run: |
+          sed -i 's/9.6.0/9.4.1/g' source/Universal_Number_Editor_V1/build.gradle.kts
 
       - name: Build APK
         run: |
