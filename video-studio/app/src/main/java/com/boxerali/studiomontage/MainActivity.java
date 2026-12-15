@@ -116,13 +116,19 @@ public class MainActivity extends Activity {
     private void saveImage(){
         if(edited==null){toast("اختَر صورة أولاً");return;}
         try{
-            String name="Studio_"+System.currentTimeMillis()+".jpg";
+            boolean transparent=edited.hasAlpha();
+            String ext=transparent?".png":".jpg";
+            String mime=transparent?"image/png":"image/jpeg";
+            String name="Studio_"+System.currentTimeMillis()+ext;
             android.content.ContentValues values=new android.content.ContentValues();
-            values.put(MediaStore.Images.Media.DISPLAY_NAME,name); values.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");
+            values.put(MediaStore.Images.Media.DISPLAY_NAME,name); values.put(MediaStore.Images.Media.MIME_TYPE,mime);
             if(Build.VERSION.SDK_INT>=29) values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/StudioMontage");
             Uri out=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
             if(out==null)throw new IOException("save");
-            try(OutputStream os=getContentResolver().openOutputStream(out)){edited.compress(Bitmap.CompressFormat.JPEG,94,os);}
+            try(OutputStream os=getContentResolver().openOutputStream(out)){
+                if(transparent) edited.compress(Bitmap.CompressFormat.PNG,100,os);
+                else edited.compress(Bitmap.CompressFormat.JPEG,94,os);
+            }
             toast("تم حفظ الصورة في المعرض");
         }catch(Exception e){toast("تعذّر حفظ الصورة");}
     }
@@ -192,7 +198,17 @@ public class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=29)values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/StudioMontage");
         Uri output=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values); if(output==null)throw new IOException("تعذر إنشاء ملف النتيجة");
         try(OutputStream os=getContentResolver().openOutputStream(output)){os.write(result);}
-        runOnUiThread(()->{status.setText("اكتملت إزالة الخلفية بالذكاء الاصطناعي وحُفظت PNG في المعرض");toast("تمت إزالة الخلفية وحفظ الصورة");});
+        Bitmap cutout=BitmapFactory.decodeByteArray(result,0,result.length);
+        runOnUiThread(()->{
+            if(cutout!=null){
+                if(original!=null&&!original.isRecycled())original.recycle();
+                if(edited!=null&&!edited.isRecycled())edited.recycle();
+                original=cutout; edited=cutout.copy(Bitmap.Config.ARGB_8888,true);
+                image.setImageBitmap(edited); video.setVisibility(View.GONE); image.setVisibility(View.VISIBLE);
+            }
+            status.setText("اكتملت إزالة الخلفية بالذكاء الاصطناعي؛ النتيجة شفافة وجاهزة للتعديل والحفظ");
+            toast("تمت إزالة الخلفية؛ تقدر تضيف خلفية أو تحفظ PNG");
+        });
       }catch(Exception e){String msg=e.getMessage()==null?"حدث خطأ أثناء المعالجة":e.getMessage(); runOnUiThread(()->{status.setText("فشلت المعالجة: "+msg);toast("تعذرت إزالة الخلفية");});}finally{if(conn!=null)conn.disconnect();}}).start();
     }
     private void checkInternet(){
