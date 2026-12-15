@@ -34,7 +34,8 @@ public class OverlayService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         startAsForegroundService();
-        demoValue = getSharedPreferences("number_editor", MODE_PRIVATE).getInt("local_value", 100);\n        manager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        demoValue = getSharedPreferences("number_editor", MODE_PRIVATE).getInt("local_value", 100);
+        manager = (WindowManager) getSystemService(WINDOW_SERVICE);
         int windowType = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
