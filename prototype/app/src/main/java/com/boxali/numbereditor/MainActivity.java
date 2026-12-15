@@ -3,16 +3,16 @@ package com.boxali.numbereditor;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
-    private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density); }
+    private int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
         root.addView(title, new LinearLayout.LayoutParams(-1, dp(60)));
 
         TextView note = new TextView(this);
-        note.setText("نسخة أولية: نافذة عائمة لإدارة قيمة تجريبية محلية. لا تغيّر أرصدة أو نقاط الألعاب الأخرى، ولا تتجاوز حماية التطبيقات أو خوادمها.");
+        note.setText("نافذة عائمة قابلة للتحريك والتصغير، مع قيمة تجريبية محلية. لا تغيّر بيانات الألعاب أو أرصدتها الحقيقية.");
         note.setTextSize(16);
         note.setTextColor(0xFF263238);
         note.setPadding(0, dp(18), 0, dp(18));
@@ -41,24 +41,21 @@ public class MainActivity extends Activity {
         start.setOnClickListener(v -> {
             if (!Settings.canDrawOverlays(this)) {
                 Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + getPackageName()));
+                        Uri.parse("package:" + getPackageName()));
                 startActivity(i);
             } else {
-                startService(new Intent(this, OverlayService.class));
+                Intent service = new Intent(this, OverlayService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+                else startService(service);
             }
         });
 
         TextView info = new TextView(this);
-        info.setText("طريقة الاستخدام: اسمح بالظهور فوق التطبيقات، ثم ارجع واضغط تشغيل. اسحب النافذة من شريطها لتحريكها.");
+        info.setText("اسمح بالظهور فوق التطبيقات، ثم ارجع واضغط تشغيل. اسحب عنوان النافذة لتحريكها، واضغط تصغير لتصبح نافذة صغيرة.");
         info.setTextSize(14);
         info.setTextColor(0xFF455A64);
         info.setPadding(0, dp(20), 0, 0);
         root.addView(info, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        // Permission is checked again when the user presses the launch button.
     }
 }
