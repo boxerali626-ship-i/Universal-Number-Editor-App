@@ -25,21 +25,24 @@ jobs:
         with:
           accept-android-sdk-licenses: true
 
+      - name: Install Android API 37
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-37"
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.6.0'
 
       - name: Extract project
         run: |
           unzip -q Universal_Number_Editor_V1_V1.2_Source.zip -d source
 
-      - name: Use stable Android Gradle Plugin
+      - name: Configure Android Gradle Plugin and Kotlin
         run: |
-          sed -i 's/9.6.0/8.13.2/g' source/Universal_Number_Editor_V1/build.gradle.kts
-
-      - name: Update Kotlin JVM target configuration
-        run: |
+          sed -i 's/8.13.2/9.4.1/g; s/8.13.1/9.4.1/g; s/9.6.0/9.4.1/g' source/Universal_Number_Editor_V1/build.gradle.kts
+          sed -i '/org.jetbrains.kotlin.android/d' source/Universal_Number_Editor_V1/app/build.gradle.kts
           sed -i '/kotlinOptions/d' source/Universal_Number_Editor_V1/app/build.gradle.kts
           cat >> source/Universal_Number_Editor_V1/app/build.gradle.kts <<'KOTLIN'
           kotlin {
