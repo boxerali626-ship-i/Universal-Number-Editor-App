@@ -26,7 +26,8 @@ public class MainActivity extends Activity {
     private Uri currentVideo, currentImageUri;
     private LinearLayout root;
     private TextView status;
-    private final int PICK_IMAGE=10, PICK_VIDEO=11, SAVE_TRIMMED_VIDEO=12, PICK_MUSIC=13, SAVE_MUSIC_VIDEO=14;\n    private Uri selectedMusic;
+    private final int PICK_IMAGE=10, PICK_VIDEO=11, SAVE_TRIMMED_VIDEO=12, PICK_MUSIC=13, SAVE_MUSIC_VIDEO=14;
+    private Uri selectedMusic;
     private long trimStartUs=0, trimEndUs=0;
     private String activeFilter="أصلي";
     private float brightness=0f, contrast=1f;
