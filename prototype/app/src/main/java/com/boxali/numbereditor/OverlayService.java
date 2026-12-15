@@ -176,8 +176,9 @@ public class OverlayService extends Service {
             apply.setOnClickListener(v -> {
                 try {
                     demoValue = Integer.parseInt(input.getText().toString().trim());
-                    current.setText("القيمة التجريبية: " + demoValue);
-                    Toast.makeText(this, "تم تغيير قيمة التجربة فقط", Toast.LENGTH_SHORT).show();
+                    saveDemoValue();
+                    current.setText("القيمة المحلية: " + demoValue);
+                    Toast.makeText(this, "تم حفظ الرقم المحلي داخل التطبيق", Toast.LENGTH_SHORT).show();
                 } catch (NumberFormatException e) {
                     input.setError("أدخل رقماً صحيحاً");
                 }
