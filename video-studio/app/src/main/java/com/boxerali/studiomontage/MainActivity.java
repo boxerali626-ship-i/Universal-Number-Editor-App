@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
         photoTools.addView(addText,new LinearLayout.LayoutParams(0,dp(52),1));
         page.addView(photoTools);
         page.addView(aiCut,new LinearLayout.LayoutParams(-1,dp(52)));
+        Button quota=btn("فحص عدد الصور المتبقية مجاناً"); quota.setOnClickListener(v->checkAiQuota()); page.addView(quota,new LinearLayout.LayoutParams(-1,dp(50)));
         LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
         Button play=btn("تشغيل / إيقاف"); play.setOnClickListener(v->{ if(currentVideo!=null){if(video.isPlaying())video.pause();else video.start();} else toast("اختَر فيديو أولاً");});
         Button save=btn("حفظ الصورة"); save.setOnClickListener(v->saveImage());
@@ -210,6 +211,38 @@ public class MainActivity extends Activity {
             toast("تمت إزالة الخلفية؛ تقدر تضيف خلفية أو تحفظ PNG");
         });
       }catch(Exception e){String msg=e.getMessage()==null?"حدث خطأ أثناء المعالجة":e.getMessage(); runOnUiThread(()->{status.setText("فشلت المعالجة: "+msg);toast("تعذرت إزالة الخلفية");});}finally{if(conn!=null)conn.disconnect();}}).start();
+    }
+    private void checkAiQuota(){
+        String key=getPreferences(MODE_PRIVATE).getString("clearbackdrop_key","");
+        if(key.isEmpty()){toast("أدخل مفتاح الخدمة أولاً من زر إزالة الخلفية");return;}
+        status.setText("يجري فحص رصيد خدمة إزالة الخلفية...");
+        new Thread(()->{
+            HttpURLConnection conn=null;
+            try{
+                conn=(HttpURLConnection)new URL("https://clearbackdrop.com/api/v1/quota").openConnection();
+                conn.setRequestMethod("GET"); conn.setConnectTimeout(15000); conn.setReadTimeout(20000);
+                conn.setRequestProperty("X-API-Key",key); conn.setRequestProperty("Accept","application/json");
+                int code=conn.getResponseCode();
+                InputStream stream=(code>=200&&code<300)?conn.getInputStream():conn.getErrorStream();
+                ByteArrayOutputStream data=new ByteArrayOutputStream();
+                if(stream!=null)try(InputStream in=stream){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)data.write(buffer,0,n);}
+                String body=data.toString("UTF-8");
+                String remaining=conn.getHeaderField("X-RateLimit-Remaining");
+                String limit=conn.getHeaderField("X-RateLimit-Limit");
+                String reset=conn.getHeaderField("X-RateLimit-Reset");
+                final String message;
+                if(code>=200&&code<300){
+                    StringBuilder detail=new StringBuilder("حالة المفتاح: صالح");
+                    if(remaining!=null)detail.append("\\nالمتبقي في الفترة الحالية: ").append(remaining);
+                    if(limit!=null)detail.append("\\nحد الفترة: ").append(limit);
+                    if(reset!=null)detail.append("\\nإعادة التصفير بعد: ").append(reset).append(" ثانية");
+                    if(remaining==null&&!body.isEmpty())detail.append("\\n").append(body);
+                    message=detail.toString();
+                }else message="تعذّر فحص الرصيد (رمز "+code+"): "+body;
+                runOnUiThread(()->{status.setText(message);new AlertDialog.Builder(MainActivity.this).setTitle("رصيد الذكاء الاصطناعي").setMessage(message).setPositiveButton("حسناً",null).show();});
+            }catch(Exception e){String msg="تعذّر الاتصال بالخدمة: "+(e.getMessage()==null?"خطأ غير معروف":e.getMessage());runOnUiThread(()->status.setText(msg));}
+            finally{if(conn!=null)conn.disconnect();}
+        }).start();
     }
     private void checkInternet(){
         try{
