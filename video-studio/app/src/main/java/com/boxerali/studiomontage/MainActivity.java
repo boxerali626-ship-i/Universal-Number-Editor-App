@@ -1,0 +1,113 @@
+package com.boxerali.studiomontage;
+
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.graphics.*;
+import android.net.Uri;
+import android.provider.MediaStore;
+import android.view.*;
+import android.widget.*;
+import java.io.*;
+
+public class MainActivity extends Activity {
+    private ImageView image;
+    private VideoView video;
+    private Bitmap original, edited;
+    private Uri currentVideo;
+    private LinearLayout root;
+    private TextView status;
+    private final int PICK_IMAGE=10, PICK_VIDEO=11;
+    private String activeFilter="أصلي";
+
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(Color.rgb(18,20,34));
+        getWindow().setNavigationBarColor(Color.rgb(18,20,34));
+        buildUi();
+    }
+    private int dp(float n){ return (int)(n*getResources().getDisplayMetrics().density+.5f); }
+    private TextView text(String s,int size,int color){
+        TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        t.setGravity(Gravity.CENTER); t.setPadding(dp(8),dp(10),dp(8),dp(10)); return t;
+    }
+    private Button btn(String s){
+        Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(14); return b;
+    }
+    private void buildUi(){
+        root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(14),dp(10),dp(14),dp(10)); root.setBackgroundColor(Color.rgb(18,20,34));
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout page=new LinearLayout(this); page.setOrientation(LinearLayout.VERTICAL);
+        TextView title=text("استوديو المونتاج",25,Color.WHITE); title.setTypeface(null,1); page.addView(title);
+        page.addView(text("حرّر صورك وفيديوهاتك بسهولة",14,0xffb9bfd4));
+        LinearLayout actions=new LinearLayout(this); actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button pickImg=btn("اختيار صورة"); pickImg.setOnClickListener(v->pick(PICK_IMAGE));
+        Button pickVid=btn("اختيار فيديو"); pickVid.setOnClickListener(v->pick(PICK_VIDEO));
+        actions.addView(pickImg,new LinearLayout.LayoutParams(0,dp(54),1));
+        actions.addView(pickVid,new LinearLayout.LayoutParams(0,dp(54),1)); page.addView(actions);
+        FrameLayout preview=new FrameLayout(this); preview.setBackgroundColor(0xff090b13);
+        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,0,1); pp.topMargin=dp(12); pp.bottomMargin=dp(8);
+        image=new ImageView(this); image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        video=new VideoView(this); video.setVisibility(View.GONE);
+        preview.addView(image,new FrameLayout.LayoutParams(-1,-1)); preview.addView(video,new FrameLayout.LayoutParams(-1,-1));
+        page.addView(preview,new LinearLayout.LayoutParams(-1,dp(330)));
+        status=text("اختَر صورة أو فيديو للبدء",13,0xffd7d9e5); page.addView(status);
+        page.addView(text("فلاتر الصور",18,Color.WHITE));
+        LinearLayout filters=new LinearLayout(this); filters.setOrientation(LinearLayout.HORIZONTAL);
+        String[] names={"أصلي","أبيض وأسود","دافئ","سينمائي"};
+        for(String name:names){ Button f=btn(name); f.setOnClickListener(v->applyFilter(name)); filters.addView(f,new LinearLayout.LayoutParams(0,dp(52),1)); }
+        page.addView(filters);
+        LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
+        Button play=btn("تشغيل الفيديو"); play.setOnClickListener(v->{ if(currentVideo!=null){video.start();} else toast("اختَر فيديو أولاً");});
+        Button save=btn("حفظ الصورة"); save.setOnClickListener(v->saveImage());
+        tools.addView(play,new LinearLayout.LayoutParams(0,dp(54),1)); tools.addView(save,new LinearLayout.LayoutParams(0,dp(54),1));
+        page.addView(tools);
+        page.addView(text("المرحلة الأولى: استيراد ومعاينة وفلاتر صور وحفظها. أدوات قص ودمج الفيديو والذكاء الاصطناعي قيد التطوير.",12,0xffaeb5cc));
+        scroll.addView(page); root.addView(scroll); setContentView(root);
+    }
+    private void pick(int type){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(type==PICK_IMAGE?"image/*":"video/*"); startActivityForResult(i,type);
+    }
+    @Override protected void onActivityResult(int req,int res,Intent data){
+        super.onActivityResult(req,res,data); if(res!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();
+        try { getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch(Exception ignored){}
+        if(req==PICK_IMAGE){ try(InputStream in=getContentResolver().openInputStream(uri)){
+            BitmapFactory.Options o=new BitmapFactory.Options(); o.inJustDecodeBounds=true;
+            BitmapFactory.decodeStream(in,null,o);
+            int sample=1; while(o.outWidth/sample>1800||o.outHeight/sample>1800)sample*=2;
+            try(InputStream in2=getContentResolver().openInputStream(uri)){
+                o.inJustDecodeBounds=false; o.inSampleSize=sample; original=BitmapFactory.decodeStream(in2,null,o);
+            }
+            if(original!=null){ video.setVisibility(View.GONE); image.setVisibility(View.VISIBLE); applyFilter("أصلي"); status.setText("تم تحميل الصورة"); }
+        }catch(Exception e){toast("تعذّر فتح الصورة");}}
+        else if(req==PICK_VIDEO){ currentVideo=uri; image.setVisibility(View.GONE); video.setVisibility(View.VISIBLE); video.setVideoURI(uri); video.setOnPreparedListener(mp->{status.setText("الفيديو جاهز للمعاينة"); mp.setLooping(false);}); video.start(); }
+    }
+    private void applyFilter(String filter){
+        if(original==null){toast("اختَر صورة أولاً");return;} activeFilter=filter;
+        Bitmap copy=original.copy(Bitmap.Config.ARGB_8888,true);
+        Canvas c=new Canvas(copy); Paint p=new Paint();
+        ColorMatrix m=new ColorMatrix();
+        if(filter.equals("أبيض وأسود")) m.setSaturation(0);
+        else if(filter.equals("دافئ")) m.set(new float[]{1.12f,0,0,0,12, 0,1.02f,0,0,4, 0,0,0.86f,0,0, 0,0,0,1,0});
+        else if(filter.equals("سينمائي")) m.set(new float[]{1.12f,0,0,0,-8, 0,1.02f,0,0,-2, 0,0,0.9f,0,8, 0,0,0,1,0});
+        p.setColorFilter(new android.graphics.ColorMatrixColorFilter(m)); c.drawBitmap(original,0,0,p);
+        edited=copy; image.setImageBitmap(edited); status.setText("الفِلتر الحالي: "+filter);
+    }
+    private void saveImage(){
+        if(edited==null){toast("اختَر صورة أولاً");return;}
+        try{
+            String name="Studio_"+System.currentTimeMillis()+".jpg";
+            android.content.ContentValues values=new android.content.ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME,name); values.put(MediaStore.Images.Media.MIME_TYPE,"image/jpeg");
+            if(Build.VERSION.SDK_INT>=29) values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/StudioMontage");
+            Uri out=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+            if(out==null)throw new IOException("save");
+            try(OutputStream os=getContentResolver().openOutputStream(out)){edited.compress(Bitmap.CompressFormat.JPEG,94,os);}
+            toast("تم حفظ الصورة في المعرض");
+        }catch(Exception e){toast("تعذّر حفظ الصورة");}
+    }
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+}
