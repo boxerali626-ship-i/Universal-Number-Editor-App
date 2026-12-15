@@ -11,12 +11,14 @@ import android.provider.MediaStore;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends Activity {
     private ImageView image;
     private VideoView video;
     private Bitmap original, edited;
-    private Uri currentVideo;
+    private Uri currentVideo, currentImageUri;
     private LinearLayout root;
     private TextView status;
     private final int PICK_IMAGE=10, PICK_VIDEO=11;
@@ -67,10 +69,12 @@ public class MainActivity extends Activity {
         Button rotate=btn("تدوير 90°"); rotate.setOnClickListener(v->rotateImage());
         Button improve=btn("تحسين تلقائي"); improve.setOnClickListener(v->autoImprove());
         Button addText=btn("إضافة كتابة"); addText.setOnClickListener(v->addText());
+        Button aiCut=btn("إزالة الخلفية بالذكاء الاصطناعي"); aiCut.setOnClickListener(v->removeBackgroundAi());
         photoTools.addView(rotate,new LinearLayout.LayoutParams(0,dp(52),1));
         photoTools.addView(improve,new LinearLayout.LayoutParams(0,dp(52),1));
         photoTools.addView(addText,new LinearLayout.LayoutParams(0,dp(52),1));
         page.addView(photoTools);
+        page.addView(aiCut,new LinearLayout.LayoutParams(-1,dp(52)));
         LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
         Button play=btn("تشغيل / إيقاف"); play.setOnClickListener(v->{ if(currentVideo!=null){if(video.isPlaying())video.pause();else video.start();} else toast("اختَر فيديو أولاً");});
         Button save=btn("حفظ الصورة"); save.setOnClickListener(v->saveImage());
@@ -87,7 +91,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(req,res,data); if(res!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
         try { getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch(Exception ignored){}
-        if(req==PICK_IMAGE){ try(InputStream in=getContentResolver().openInputStream(uri)){
+        if(req==PICK_IMAGE){ currentImageUri=uri; try(InputStream in=getContentResolver().openInputStream(uri)){
             BitmapFactory.Options o=new BitmapFactory.Options(); o.inJustDecodeBounds=true;
             BitmapFactory.decodeStream(in,null,o);
             int sample=1; while(o.outWidth/sample>1800||o.outHeight/sample>1800)sample*=2;
@@ -156,6 +160,40 @@ public class MainActivity extends Activity {
                 if(edited!=null&&!edited.isRecycled())edited.recycle();
                 edited=out; image.setImageBitmap(edited); status.setText("تمت إضافة الكتابة");
             }).show();
+    }
+    private void removeBackgroundAi(){
+        if(currentImageUri==null){toast("اختَر صورة أولاً");return;}
+        String saved=getPreferences(MODE_PRIVATE).getString("clearbackdrop_key","");
+        EditText keyInput=new EditText(this); keyInput.setSingleLine(true); keyInput.setHint("مفتاح الخدمة API Key");
+        keyInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD); keyInput.setText(saved);
+        LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(18),dp(8),dp(18),dp(4));
+        box.addView(text("ميزة ذكاء اصطناعي عبر الإنترنت. تحتاج مفتاحاً مجانياً من موقع الخدمة.",13,Color.WHITE)); box.addView(keyInput);
+        new AlertDialog.Builder(this).setTitle("إزالة الخلفية بالذكاء الاصطناعي").setView(box).setNegativeButton("إلغاء",null)
+          .setNeutralButton("الحصول على مفتاح",(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://clearbackdrop.com/api-docs")));}catch(Exception e){toast("افتح موقع ClearBackdrop");}})
+          .setPositiveButton("ابدأ",(d,w)->{String key=keyInput.getText().toString().trim(); if(key.isEmpty()){toast("أدخل مفتاح الخدمة أولاً");return;} getPreferences(MODE_PRIVATE).edit().putString("clearbackdrop_key",key).apply(); sendImageForBackgroundRemoval(key,currentImageUri);}).show();
+    }
+    private void sendImageForBackgroundRemoval(String key,Uri uri){
+      status.setText("يجري إرسال الصورة لمعالج الذكاء الاصطناعي...");
+      new Thread(()->{HttpURLConnection conn=null; try{
+        String boundary="----StudioMontage"+System.currentTimeMillis();
+        conn=(HttpURLConnection)new URL("https://clearbackdrop.com/api/v1/remove-background").openConnection();
+        conn.setRequestMethod("POST"); conn.setDoOutput(true); conn.setConnectTimeout(20000); conn.setReadTimeout(90000);
+        conn.setRequestProperty("X-API-Key",key); conn.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
+        try(OutputStream out=conn.getOutputStream()){
+          out.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"image\"; filename=\"photo.jpg\"\r\nContent-Type: application/octet-stream\r\n\r\n").getBytes("UTF-8"));
+          try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IOException("تعذر قراءة الصورة"); byte[] buf=new byte[8192]; int n; long total=0; while((n=in.read(buf))!=-1){total+=n;if(total>15L*1024*1024)throw new IOException("حجم الصورة أكبر من 15 ميغابايت");out.write(buf,0,n);}}
+          out.write(("\r\n--"+boundary+"--\r\n").getBytes("UTF-8")); out.flush();
+        }
+        int code=conn.getResponseCode(); InputStream response=(code>=200&&code<300)?conn.getInputStream():conn.getErrorStream(); ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        if(response!=null)try(InputStream in=response){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)bytes.write(b,0,n);} byte[] result=bytes.toByteArray();
+        if(code<200||code>=300)throw new IOException("الخدمة رفضت الطلب ("+code+")");
+        if(result.length<8||(result[0]&255)!=137||result[1]!='P'||result[2]!='N'||result[3]!='G')throw new IOException("لم تصل صورة PNG صحيحة؛ تحقق من مفتاح الخدمة");
+        ContentValues values=new ContentValues(); values.put(MediaStore.Images.Media.DISPLAY_NAME,"Studio_AI_"+System.currentTimeMillis()+".png"); values.put(MediaStore.Images.Media.MIME_TYPE,"image/png");
+        if(Build.VERSION.SDK_INT>=29)values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/StudioMontage");
+        Uri output=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values); if(output==null)throw new IOException("تعذر إنشاء ملف النتيجة");
+        try(OutputStream os=getContentResolver().openOutputStream(output)){os.write(result);}
+        runOnUiThread(()->{status.setText("اكتملت إزالة الخلفية بالذكاء الاصطناعي وحُفظت PNG في المعرض");toast("تمت إزالة الخلفية وحفظ الصورة");});
+      }catch(Exception e){String msg=e.getMessage()==null?"حدث خطأ أثناء المعالجة":e.getMessage(); runOnUiThread(()->{status.setText("فشلت المعالجة: "+msg);toast("تعذرت إزالة الخلفية");});}finally{if(conn!=null)conn.disconnect();}}).start();
     }
     private void checkInternet(){
         try{
