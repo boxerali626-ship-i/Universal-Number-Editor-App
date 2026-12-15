@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     private Uri currentVideo, currentImageUri;
     private LinearLayout root;
     private TextView status;
-    private final int PICK_IMAGE=10, PICK_VIDEO=11, SAVE_TRIMMED_VIDEO=12;
+    private final int PICK_IMAGE=10, PICK_VIDEO=11, SAVE_TRIMMED_VIDEO=12, PICK_MUSIC=13, SAVE_MUSIC_VIDEO=14;\n    private Uri selectedMusic;
     private long trimStartUs=0, trimEndUs=0;
     private String activeFilter="أصلي";
     private float brightness=0f, contrast=1f;
@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
         page.addView(photoTools);
         page.addView(aiCut,new LinearLayout.LayoutParams(-1,dp(52)));
         Button quota=btn("فحص عدد الصور المتبقية مجاناً"); quota.setOnClickListener(v->checkAiQuota()); page.addView(quota,new LinearLayout.LayoutParams(-1,dp(50)));
-        Button trim=btn("قص الفيديو وحفظ المقطع"); trim.setOnClickListener(v->showTrimDialog()); page.addView(trim,new LinearLayout.LayoutParams(-1,dp(54)));
+        Button trim=btn("قص الفيديو وحفظ المقطع"); trim.setOnClickListener(v->showTrimDialog()); page.addView(trim,new LinearLayout.LayoutParams(-1,dp(54)));\n        Button music=btn("إضافة موسيقى إلى الفيديو"); music.setOnClickListener(v->pickMusic()); page.addView(music,new LinearLayout.LayoutParams(-1,dp(54)));
         LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
         Button play=btn("تشغيل / إيقاف"); play.setOnClickListener(v->{ if(currentVideo!=null){if(video.isPlaying())video.pause();else video.start();} else toast("اختَر فيديو أولاً");});
         Button save=btn("حفظ الصورة"); save.setOnClickListener(v->saveImage());
@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req,int res,Intent data){
         super.onActivityResult(req,res,data); if(res!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
-        if(req==SAVE_TRIMMED_VIDEO){ exportTrimmedVideo(uri); return; }
+        if(req==SAVE_TRIMMED_VIDEO){ exportTrimmedVideo(uri); return; }\n        if(req==PICK_MUSIC){ selectedMusic=uri; Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT); create.addCategory(Intent.CATEGORY_OPENABLE); create.setType("video/mp4"); create.putExtra(Intent.EXTRA_TITLE,"Studio_Music_"+System.currentTimeMillis()+".mp4"); startActivityForResult(create,SAVE_MUSIC_VIDEO); return; }\n        if(req==SAVE_MUSIC_VIDEO){ exportVideoWithMusic(uri); return; }
         try { getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch(Exception ignored){}
         if(req==PICK_IMAGE){ currentImageUri=uri; try(InputStream in=getContentResolver().openInputStream(uri)){
             BitmapFactory.Options o=new BitmapFactory.Options(); o.inJustDecodeBounds=true;
@@ -172,6 +172,56 @@ public class MainActivity extends Activity {
                 if(extractor!=null){try{extractor.release();}catch(Exception ignored){}}
                 if(temp!=null)temp.delete();
             }
+        }).start();
+    }
+    private void pickMusic(){
+        if(currentVideo==null){toast("اختَر فيديو أولاً");return;}
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("audio/*"); startActivityForResult(i,PICK_MUSIC);
+    }
+    // يستبدل صوت الفيديو بمسار موسيقى مختار، مع نسخ الفيديو والصوت دون إعادة ضغطهما.
+    private void exportVideoWithMusic(Uri destination){
+        if(currentVideo==null||selectedMusic==null){toast("اختَر فيديو وملف موسيقى أولاً");return;}
+        status.setText("يجري تجهيز الفيديو مع الموسيقى...");
+        new Thread(()->{
+            MediaExtractor vx=null, ax=null; MediaMuxer mux=null; File temp=null;
+            try{
+                vx=new MediaExtractor(); vx.setDataSource(this,currentVideo,null);
+                ax=new MediaExtractor(); ax.setDataSource(this,selectedMusic,null);
+                int vi=-1,ai=-1; MediaFormat vf=null,af=null;
+                for(int i=0;i<vx.getTrackCount();i++){MediaFormat f=vx.getTrackFormat(i);String m=f.getString(MediaFormat.KEY_MIME);if(vi<0&&m!=null&&m.startsWith("video/")){vi=i;vf=f;}}
+                for(int i=0;i<ax.getTrackCount();i++){MediaFormat f=ax.getTrackFormat(i);String m=f.getString(MediaFormat.KEY_MIME);if(ai<0&&m!=null&&m.startsWith("audio/")){ai=i;af=f;}}
+                if(vi<0||ai<0)throw new IOException("تعذّر العثور على مسار الفيديو أو الموسيقى");
+                temp=File.createTempFile("studio_music_",".mp4",getCacheDir());
+                mux=new MediaMuxer(temp.getAbsolutePath(),MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+                int vo=mux.addTrack(vf), ao=mux.addTrack(af);
+                if(vf.containsKey("rotation-degrees")){try{mux.setOrientationHint(vf.getInteger("rotation-degrees"));}catch(Exception ignored){}}
+                int max=1024*1024;
+                if(vf.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE))max=Math.max(max,vf.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE));
+                if(af.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE))max=Math.max(max,af.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE));
+                vx.selectTrack(vi); ax.selectTrack(ai); vx.seekTo(0,MediaExtractor.SEEK_TO_CLOSEST_SYNC); ax.seekTo(0,MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                mux.start(); ByteBuffer buffer=ByteBuffer.allocateDirect(max); MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
+                long videoEnd=0; boolean vDone=false,aDone=false;
+                while(!vDone||!aDone){
+                    long vt=vDone?Long.MAX_VALUE:vx.getSampleTime();
+                    long at=aDone?Long.MAX_VALUE:ax.getSampleTime();
+                    if(vt<0){vDone=true;continue;} if(at<0){aDone=true;continue;}
+                    boolean takeVideo=vt<=at;
+                    MediaExtractor ex=takeVideo?vx:ax; int track=takeVideo?vo:ao; long time=takeVideo?vt:at;
+                    buffer.clear(); int size=ex.readSampleData(buffer,0);
+                    if(size<0){if(takeVideo)vDone=true;else aDone=true;continue;}
+                    info.set(0,size,time,ex.getSampleFlags()); mux.writeSampleData(track,buffer,info);
+                    if(takeVideo)videoEnd=Math.max(videoEnd,time);
+                    ex.advance();
+                    if(!takeVideo&&time>videoEnd+120000000L)aDone=true;
+                }
+                mux.stop(); mux.release(); mux=null; vx.release(); vx=null; ax.release(); ax=null;
+                try(InputStream in=new FileInputStream(temp);OutputStream out=getContentResolver().openOutputStream(destination)){
+                    if(out==null)throw new IOException("تعذّر فتح مكان الحفظ");
+                    byte[] b=new byte[16384];int n;while((n=in.read(b))!=-1)out.write(b,0,n);out.flush();
+                }
+                runOnUiThread(()->{status.setText("تم إنشاء الفيديو مع الموسيقى المختارة");toast("تم حفظ الفيديو بالموسيقى");});
+            }catch(Exception e){String msg=e.getMessage()==null?"تعذّر إضافة الموسيقى":e.getMessage();runOnUiThread(()->{status.setText("فشل إضافة الموسيقى: "+msg);toast("تعذّر إنشاء الفيديو");});}
+            finally{if(mux!=null)try{mux.release();}catch(Exception ignored){} if(vx!=null)try{vx.release();}catch(Exception ignored){} if(ax!=null)try{ax.release();}catch(Exception ignored){} if(temp!=null)temp.delete();}
         }).start();
     }
     private void applyFilter(String filter){
