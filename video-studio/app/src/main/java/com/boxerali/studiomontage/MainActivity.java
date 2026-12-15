@@ -296,13 +296,22 @@ public class MainActivity extends Activity {
     private void removeBackgroundAi(){
         if(currentImageUri==null){toast("اختَر صورة أولاً");return;}
         String saved=getPreferences(MODE_PRIVATE).getString("clearbackdrop_key","");
+        if(!saved.isEmpty()){
+            new AlertDialog.Builder(this).setTitle("إزالة الخلفية بالذكاء الاصطناعي")
+                .setMessage("يوجد مفتاح خدمة محفوظ. تقدر تستخدمه مباشرة بدون إعادة إدخاله.")
+                .setPositiveButton("استخدم المفتاح المحفوظ",(d,w)->sendImageForBackgroundRemoval(saved,currentImageUri))
+                .setNeutralButton("تغيير المفتاح",(d,w)->showApiKeyDialog(saved))
+                .setNegativeButton("إلغاء",null).show();
+        }else showApiKeyDialog("");
+    }
+    private void showApiKeyDialog(String previous){
         EditText keyInput=new EditText(this); keyInput.setSingleLine(true); keyInput.setHint("مفتاح الخدمة API Key");
-        keyInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD); keyInput.setText(saved);
+        keyInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD); keyInput.setText(previous);
         LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(18),dp(8),dp(18),dp(4));
-        box.addView(text("ميزة ذكاء اصطناعي عبر الإنترنت. تحتاج مفتاحاً مجانياً من موقع الخدمة.",13,Color.WHITE)); box.addView(keyInput);
-        new AlertDialog.Builder(this).setTitle("إزالة الخلفية بالذكاء الاصطناعي").setView(box).setNegativeButton("إلغاء",null)
+        box.addView(text("أدخل مفتاح ClearBackdrop المجاني مرة واحدة؛ سيُحفظ على هذا الجهاز.",13,Color.WHITE)); box.addView(keyInput);
+        new AlertDialog.Builder(this).setTitle("إعداد مفتاح الخدمة").setView(box).setNegativeButton("إلغاء",null)
           .setNeutralButton("الحصول على مفتاح",(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://clearbackdrop.com/api-docs")));}catch(Exception e){toast("افتح موقع ClearBackdrop");}})
-          .setPositiveButton("ابدأ",(d,w)->{String key=keyInput.getText().toString().trim(); if(key.isEmpty()){toast("أدخل مفتاح الخدمة أولاً");return;} getPreferences(MODE_PRIVATE).edit().putString("clearbackdrop_key",key).apply(); sendImageForBackgroundRemoval(key,currentImageUri);}).show();
+          .setPositiveButton("حفظ واستخدام",(d,w)->{String key=keyInput.getText().toString().trim(); if(key.isEmpty()){toast("أدخل مفتاح الخدمة أولاً");return;} getPreferences(MODE_PRIVATE).edit().putString("clearbackdrop_key",key).apply(); if(currentImageUri!=null)sendImageForBackgroundRemoval(key,currentImageUri);}).show();
     }
     private void sendImageForBackgroundRemoval(String key,Uri uri){
       status.setText("يجري إرسال الصورة لمعالج الذكاء الاصطناعي...");
@@ -339,8 +348,8 @@ public class MainActivity extends Activity {
     }
     private void checkAiQuota(){
         String key=getPreferences(MODE_PRIVATE).getString("clearbackdrop_key","");
-        if(key.isEmpty()){toast("أدخل مفتاح الخدمة أولاً من زر إزالة الخلفية");return;}
-        status.setText("يجري فحص رصيد خدمة إزالة الخلفية...");
+        if(key.isEmpty()){toast("احفظ مفتاح الخدمة أولاً من زر إزالة الخلفية");return;}
+        status.setText("يجري فحص صلاحية المفتاح والرصيد...");
         new Thread(()->{
             HttpURLConnection conn=null;
             try{
@@ -358,12 +367,23 @@ public class MainActivity extends Activity {
                 final String message;
                 if(code>=200&&code<300){
                     StringBuilder detail=new StringBuilder("حالة المفتاح: صالح");
-                    if(remaining!=null)detail.append("\\nالمتبقي في الفترة الحالية: ").append(remaining);
-                    if(limit!=null)detail.append("\\nحد الفترة: ").append(limit);
-                    if(reset!=null)detail.append("\\nإعادة التصفير بعد: ").append(reset).append(" ثانية");
-                    if(remaining==null&&!body.isEmpty())detail.append("\\n").append(body);
+                    detail.append("\\nالخطة المجانية: 80 صورة يومياً و40 صورة بالساعة");
+                    if(remaining!=null)detail.append("\\nالمتبقي في الساعة: ").append(remaining).append(" صورة");
+                    if(limit!=null)detail.append("\\nحد الفترة الحالية: ").append(limit).append(" صورة");
+                    if(reset!=null){
+                        try{
+                            long seconds=Math.max(0,Long.parseLong(reset));
+                            long hours=seconds/3600, minutes=(seconds%3600)/60;
+                            detail.append("\\nتجديد الرصيد بعد: ");
+                            if(hours>0)detail.append(hours).append(" ساعة و");
+                            detail.append(minutes).append(" دقيقة");
+                        }catch(Exception ignored){detail.append("\\nوقت إعادة التصفير: ").append(reset);}
+                    }
+                    if(remaining==null&&!body.isEmpty())detail.append("\\nتفاصيل الخدمة: ").append(body);
                     message=detail.toString();
-                }else message="تعذّر فحص الرصيد (رمز "+code+"): "+body;
+                }else if(code==401)message="مفتاح الخدمة غير صحيح أو غير مقبول. غيّره من إعداد مفتاح الخدمة.";
+                else if(code==403)message="مفتاح الخدمة ملغى من الموقع. أدخل مفتاحاً جديداً.";
+                else message="تعذّر فحص الرصيد (رمز "+code+"): "+body;
                 runOnUiThread(()->{status.setText(message);new AlertDialog.Builder(MainActivity.this).setTitle("رصيد الذكاء الاصطناعي").setMessage(message).setPositiveButton("حسناً",null).show();});
             }catch(Exception e){String msg="تعذّر الاتصال بالخدمة: "+(e.getMessage()==null?"خطأ غير معروف":e.getMessage());runOnUiThread(()->status.setText(msg));}
             finally{if(conn!=null)conn.disconnect();}
