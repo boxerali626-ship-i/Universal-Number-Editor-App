@@ -27,7 +27,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        value = getPreferences(0).getInt("local_value", 100);
+        value = getSharedPreferences("number_editor", MODE_PRIVATE).getInt("local_value", 100);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
     }
 
     private void persistValue() {
-        getPreferences(0).edit().putInt("local_value", value).apply();
+        getSharedPreferences("number_editor", MODE_PRIVATE).edit().putInt("local_value", value).apply();
     }
 
     private void updateValueLabel() {
