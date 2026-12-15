@@ -51,7 +51,7 @@ jobs:
           s = p.read_text()
           if 'compileSdk = 36' not in s:
               raise SystemExit('Expected compileSdk = 36 was not found')
-          p.write_text(s.replace('compileSdk = 36', 'compileSdk = 37\\n    compileSdkMinor = 2', 1))
+          p.write_text(s.replace('compileSdk = 36', 'compileSdk = 37\n    compileSdkMinor = 2', 1))
           PY
           cat >> source/Universal_Number_Editor_V1/app/build.gradle.kts <<'KOTLIN'
           kotlin {
