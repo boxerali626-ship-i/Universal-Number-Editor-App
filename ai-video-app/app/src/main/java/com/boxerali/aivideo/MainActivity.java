@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         });
 
         if (savedInstanceState != null) webView.restoreState(savedInstanceState);
-        else webView.loadUrl("https://video.lichuanyang.top/demo");
+        else webView.loadUrl("https://video.lichuanyang.top/ar/demo");
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
