@@ -5,6 +5,8 @@ import android.os.*;
 import android.content.*;
 import android.graphics.*;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.provider.MediaStore;
 import android.view.*;
 import android.widget.*;
@@ -54,6 +56,7 @@ public class MainActivity extends Activity {
         preview.addView(image,new FrameLayout.LayoutParams(-1,-1)); preview.addView(video,new FrameLayout.LayoutParams(-1,-1));
         page.addView(preview,new LinearLayout.LayoutParams(-1,dp(330)));
         status=text("اختَر صورة أو فيديو للبدء",13,0xffd7d9e5); page.addView(status);
+        Button internet=btn("فحص اتصال الإنترنت"); internet.setOnClickListener(v->checkInternet()); page.addView(internet,new LinearLayout.LayoutParams(-1,dp(50)));
         page.addView(text("فلاتر الصور",18,Color.WHITE));
         LinearLayout filters=new LinearLayout(this); filters.setOrientation(LinearLayout.HORIZONTAL);
         String[] names={"أصلي","أبيض وأسود","دافئ","سينمائي"};
@@ -153,6 +156,19 @@ public class MainActivity extends Activity {
                 if(edited!=null&&!edited.isRecycled())edited.recycle();
                 edited=out; image.setImageBitmap(edited); status.setText("تمت إضافة الكتابة");
             }).show();
+    }
+    private void checkInternet(){
+        try{
+            ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            NetworkInfo info=cm==null?null:cm.getActiveNetworkInfo();
+            if(info!=null&&info.isConnected()){
+                status.setText("متصل بالإنترنت — يمكنك استخدام الخدمات المتاحة عبر الشبكة");
+                toast("اتصال الإنترنت يعمل");
+            }else{
+                status.setText("لا يوجد اتصال بالإنترنت — أدوات الصور المحلية تبقى متاحة");
+                toast("تحقق من الواي فاي أو بيانات الهاتف");
+            }
+        }catch(Exception e){status.setText("تعذّر فحص اتصال الإنترنت");}
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
 }
