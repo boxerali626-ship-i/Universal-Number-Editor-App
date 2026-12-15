@@ -1,4 +1,4 @@
-name: Build Number Editor Prototype
+name: Build Floating Number Editor APK
 on:
   workflow_dispatch:
   push:
@@ -9,21 +9,26 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-          accept-android-sdk-licenses: true
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
         working-directory: prototype
-        run: gradle assembleDebug
-      - uses: actions/upload-artifact@v4
+        run: gradle assembleDebug --stacktrace
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
-          name: Number-Editor-Prototype-APK
+          name: Floating-Number-Editor-APK
           path: prototype/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
