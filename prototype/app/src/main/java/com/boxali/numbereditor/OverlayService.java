@@ -34,7 +34,7 @@ public class OverlayService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         startAsForegroundService();
-        manager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        demoValue = getSharedPreferences("number_editor", MODE_PRIVATE).getInt("local_value", 100);\n        manager = (WindowManager) getSystemService(WINDOW_SERVICE);
         int windowType = Build.VERSION.SDK_INT >= 26
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 : WindowManager.LayoutParams.TYPE_PHONE;
@@ -133,9 +133,26 @@ public class OverlayService extends Service {
             TextView warning = makeText("تجربة محلية فقط — لا تغيّر بيانات الألعاب الأخرى", 12, 0xFFFFD180);
             box.addView(warning);
 
-            TextView current = makeText("القيمة التجريبية: " + demoValue, 18, 0xFFFFFFFF);
+            TextView current = makeText("القيمة المحلية: " + demoValue, 18, 0xFFFFFFFF);
             current.setPadding(0, dp(10), 0, dp(6));
             box.addView(current);
+
+            LinearLayout quickActions = new LinearLayout(this);
+            Button minus = makeButton("− 1");
+            Button plus = makeButton("+ 1");
+            quickActions.addView(minus, new LinearLayout.LayoutParams(0, -2, 1));
+            quickActions.addView(plus, new LinearLayout.LayoutParams(0, -2, 1));
+            box.addView(quickActions);
+            minus.setOnClickListener(v -> {
+                if (demoValue > Integer.MIN_VALUE) demoValue--;
+                saveDemoValue();
+                current.setText("القيمة المحلية: " + demoValue);
+            });
+            plus.setOnClickListener(v -> {
+                if (demoValue < Integer.MAX_VALUE) demoValue++;
+                saveDemoValue();
+                current.setText("القيمة المحلية: " + demoValue);
+            });
 
             EditText input = new EditText(this);
             input.setSingleLine(true);
@@ -173,6 +190,11 @@ public class OverlayService extends Service {
 
         panel = box;
         manager.addView(panel, params);
+    }
+
+    private void saveDemoValue() {
+        getSharedPreferences("number_editor", MODE_PRIVATE)
+                .edit().putInt("local_value", demoValue).apply();
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
