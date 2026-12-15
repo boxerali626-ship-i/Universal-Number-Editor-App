@@ -1,8 +1,13 @@
 package com.boxali.numbereditor;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
 import android.graphics.PixelFormat;
+import android.os.Build;
 import android.os.IBinder;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -15,119 +20,173 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public class OverlayService extends Service {
+    private static final String CHANNEL_ID = "number_editor_overlay";
     private WindowManager manager;
     private View panel;
+    private WindowManager.LayoutParams params;
     private int demoValue = 100;
+    private boolean collapsed = false;
 
-    private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density); }
+    private int dp(float v) {
+        return (int) (v * getResources().getDisplayMetrics().density);
+    }
 
     @Override public void onCreate() {
         super.onCreate();
-        manager = (WindowManager)getSystemService(WINDOW_SERVICE);
+        startAsForegroundService();
+        manager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        int windowType = Build.VERSION.SDK_INT >= 26
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+        params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                windowType,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.TOP | Gravity.START;
+        params.x = dp(16);
+        params.y = dp(100);
         buildPanel();
+    }
+
+    private void startAsForegroundService() {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID, "النافذة العائمة", NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("إبقاء نافذة محرر الأرقام متاحة");
+            nm.createNotificationChannel(channel);
+        }
+        Intent open = new Intent(this, MainActivity.class);
+        int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= 23) pendingFlags |= PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent pending = PendingIntent.getActivity(this, 0, open, pendingFlags);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CHANNEL_ID)
+                : new Notification.Builder(this);
+        Notification notification = builder
+                .setSmallIcon(android.R.drawable.ic_menu_edit)
+                .setContentTitle("محرر الأرقام يعمل")
+                .setContentText("النافذة العائمة جاهزة")
+                .setContentIntent(pending)
+                .setOngoing(true)
+                .build();
+        startForeground(7, notification);
+    }
+
+    private TextView makeText(String value, int size, int color) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        return t;
+    }
+
+    private Button makeButton(String value) {
+        Button b = new Button(this);
+        b.setText(value);
+        return b;
     }
 
     private void buildPanel() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14), dp(10), dp(14), dp(12));
+        box.setPadding(dp(12), dp(8), dp(12), dp(10));
         box.setBackgroundColor(0xFF172554);
 
-        TextView handle = new TextView(this);
-        handle.setText("محرر الأرقام  •  اسحب للتحريك");
-        handle.setTextColor(0xFFFFFFFF);
-        handle.setTextSize(15);
-        handle.setPadding(0, 0, 0, dp(10));
-        box.addView(handle);
-
-        TextView warning = new TextView(this);
-        warning.setText("تجربة محلية فقط — لا تعدّل بيانات الألعاب الأخرى");
-        warning.setTextColor(0xFFFFD180);
-        warning.setTextSize(12);
-        box.addView(warning);
-
-        TextView current = new TextView(this);
-        current.setText("القيمة التجريبية: " + demoValue);
-        current.setTextColor(0xFFFFFFFF);
-        current.setTextSize(18);
-        current.setPadding(0, dp(12), 0, dp(8));
-        box.addView(current);
-
-        EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint("اكتب الرقم الجديد");
-        input.setInputType(2);
-        input.setTextColor(0xFFFFFFFF);
-        input.setHintTextColor(0xFFCFD8DC);
-        box.addView(input, new LinearLayout.LayoutParams(-1, dp(52)));
-
-        Button search = new Button(this);
-        search.setText("بحث عن القيمة التجريبية");
-        box.addView(search);
-        search.setOnClickListener(v -> {
-            String q = input.getText().toString().trim();
-            Toast.makeText(this, q.equals(String.valueOf(demoValue))
-                ? "تم العثور على القيمة في التجربة"
-                : "القيمة غير موجودة في التجربة", Toast.LENGTH_SHORT).show();
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView handle = makeText("محرر الأرقام  ⋮⋮", 15, 0xFFFFFFFF);
+        header.addView(handle, new LinearLayout.LayoutParams(0, -2, 1));
+        Button toggle = makeButton(collapsed ? "فتح" : "تصغير");
+        toggle.setOnClickListener(v -> {
+            collapsed = !collapsed;
+            manager.removeView(panel);
+            panel = null;
+            buildPanel();
         });
-
-        Button apply = new Button(this);
-        apply.setText("تغيير القيمة التجريبية");
-        box.addView(apply);
-        apply.setOnClickListener(v -> {
-            try {
-                demoValue = Integer.parseInt(input.getText().toString().trim());
-                current.setText("القيمة التجريبية: " + demoValue);
-                Toast.makeText(this, "تم تغيير قيمة التجربة فقط", Toast.LENGTH_SHORT).show();
-            } catch (Exception e) {
-                input.setError("أدخل رقماً صحيحاً");
-            }
-        });
-
-        Button close = new Button(this);
-        close.setText("إغلاق النافذة");
-        box.addView(close);
-        close.setOnClickListener(v -> stopSelf());
-
+        header.addView(toggle);
+        box.addView(header);
         handle.setOnTouchListener(new View.OnTouchListener() {
             private int startX, startY;
             private float touchX, touchY;
             @Override public boolean onTouch(View view, MotionEvent event) {
                 if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                    startX = params.x; startY = params.y;
-                    touchX = event.getRawX(); touchY = event.getRawY();
+                    startX = params.x;
+                    startY = params.y;
+                    touchX = event.getRawX();
+                    touchY = event.getRawY();
                     return true;
                 }
                 if (event.getAction() == MotionEvent.ACTION_MOVE) {
-                    params.x = startX + (int)(event.getRawX() - touchX);
-                    params.y = startY + (int)(event.getRawY() - touchY);
+                    params.x = startX + (int) (event.getRawX() - touchX);
+                    params.y = startY + (int) (event.getRawY() - touchY);
                     manager.updateViewLayout(panel, params);
                     return true;
                 }
-                return true;
+                return event.getAction() == MotionEvent.ACTION_UP;
             }
         });
+
+        if (!collapsed) {
+            TextView warning = makeText("تجربة محلية فقط — لا تغيّر بيانات الألعاب الأخرى", 12, 0xFFFFD180);
+            box.addView(warning);
+
+            TextView current = makeText("القيمة التجريبية: " + demoValue, 18, 0xFFFFFFFF);
+            current.setPadding(0, dp(10), 0, dp(6));
+            box.addView(current);
+
+            EditText input = new EditText(this);
+            input.setSingleLine(true);
+            input.setHint("اكتب الرقم الجديد");
+            input.setInputType(2);
+            input.setTextColor(0xFFFFFFFF);
+            input.setHintTextColor(0xFFCFD8DC);
+            box.addView(input, new LinearLayout.LayoutParams(dp(230), dp(50)));
+
+            Button search = makeButton("بحث في القيمة التجريبية");
+            box.addView(search);
+            search.setOnClickListener(v -> {
+                String q = input.getText().toString().trim();
+                Toast.makeText(this, q.equals(String.valueOf(demoValue))
+                        ? "تم العثور على القيمة التجريبية"
+                        : "القيمة غير موجودة في التجربة", Toast.LENGTH_SHORT).show();
+            });
+
+            Button apply = makeButton("تغيير القيمة التجريبية");
+            box.addView(apply);
+            apply.setOnClickListener(v -> {
+                try {
+                    demoValue = Integer.parseInt(input.getText().toString().trim());
+                    current.setText("القيمة التجريبية: " + demoValue);
+                    Toast.makeText(this, "تم تغيير قيمة التجربة فقط", Toast.LENGTH_SHORT).show();
+                } catch (NumberFormatException e) {
+                    input.setError("أدخل رقماً صحيحاً");
+                }
+            });
+        }
+
+        Button close = makeButton("إغلاق النافذة");
+        box.addView(close);
+        close.setOnClickListener(v -> stopSelf());
 
         panel = box;
         manager.addView(panel, params);
     }
 
-    private final WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        0,
-        PixelFormat.TRANSLUCENT);
-
-    { params.gravity = Gravity.TOP | Gravity.START; params.x = 24; params.y = 120; }
-
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        return START_NOT_STICKY;
+        return START_STICKY;
     }
+
     @Override public void onDestroy() {
-        if (panel != null && manager != null) manager.removeView(panel);
+        if (panel != null && manager != null) {
+            try { manager.removeView(panel); } catch (Exception ignored) { }
+        }
         panel = null;
+        stopForeground(true);
         super.onDestroy();
     }
+
     @Override public IBinder onBind(Intent intent) { return null; }
 }
