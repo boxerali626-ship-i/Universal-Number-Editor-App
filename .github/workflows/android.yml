@@ -65,6 +65,10 @@ jobs:
           }
           KOTLIN
 
+      - name: Fix Kotlin plugin for Android Gradle Plugin 9
+        run: |
+          sed -i '/id("org.jetbrains.kotlin.android")/d; /kotlin("android")/d' source/Universal_Number_Editor_V1/app/build.gradle.kts
+
       - name: Build APK
         run: |
           gradle -p source/Universal_Number_Editor_V1 assembleDebug
