@@ -41,6 +41,28 @@ jobs:
         run: |
           sed -i 's/9.6.0/8.13.2/g' source/Universal_Number_Editor_V1/build.gradle.kts
 
+      - name: Update Kotlin JVM target configuration
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("source/Universal_Number_Editor_V1/app/build.gradle.kts")
+          s = p.read_text()
+          s, count = re.subn(r'^\\s*kotlinOptions\\s*\\{\\s*jvmTarget\\s*=\\s*"17"\\s*\\}\\s*        run: |
+          gradle -p source/Universal_Number_Editor_V1 assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Universal-Number-Editor-APK
+          path: source/Universal_Number_Editor_V1/app/build/outputs/apk/debug/app-debug.apk
+, '', s, flags=re.MULTILINE)
+          if count != 1:
+              raise SystemExit(f"Expected one old kotlinOptions line, found {count}")
+          s += '\\nkotlin {\\n    compilerOptions {\\n        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)\\n    }\\n}\\n'
+          p.write_text(s)
+          PY
+
       - name: Build APK
         run: |
           gradle -p source/Universal_Number_Editor_V1 assembleDebug
