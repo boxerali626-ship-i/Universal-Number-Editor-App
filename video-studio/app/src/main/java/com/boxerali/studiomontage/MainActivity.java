@@ -82,7 +82,8 @@ public class MainActivity extends Activity {
         page.addView(photoTools);
         page.addView(aiCut,new LinearLayout.LayoutParams(-1,dp(52)));
         Button quota=btn("فحص عدد الصور المتبقية مجاناً"); quota.setOnClickListener(v->checkAiQuota()); page.addView(quota,new LinearLayout.LayoutParams(-1,dp(50)));
-        Button trim=btn("قص الفيديو وحفظ المقطع"); trim.setOnClickListener(v->showTrimDialog()); page.addView(trim,new LinearLayout.LayoutParams(-1,dp(54)));\n        Button music=btn("إضافة موسيقى إلى الفيديو"); music.setOnClickListener(v->pickMusic()); page.addView(music,new LinearLayout.LayoutParams(-1,dp(54)));
+        Button trim=btn("قص الفيديو وحفظ المقطع"); trim.setOnClickListener(v->showTrimDialog()); page.addView(trim,new LinearLayout.LayoutParams(-1,dp(54)));
+        Button music=btn("إضافة موسيقى إلى الفيديو"); music.setOnClickListener(v->pickMusic()); page.addView(music,new LinearLayout.LayoutParams(-1,dp(54)));
         LinearLayout tools=new LinearLayout(this); tools.setOrientation(LinearLayout.HORIZONTAL);
         Button play=btn("تشغيل / إيقاف"); play.setOnClickListener(v->{ if(currentVideo!=null){if(video.isPlaying())video.pause();else video.start();} else toast("اختَر فيديو أولاً");});
         Button save=btn("حفظ الصورة"); save.setOnClickListener(v->saveImage());
@@ -98,7 +99,9 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int req,int res,Intent data){
         super.onActivityResult(req,res,data); if(res!=RESULT_OK||data==null||data.getData()==null)return;
         Uri uri=data.getData();
-        if(req==SAVE_TRIMMED_VIDEO){ exportTrimmedVideo(uri); return; }\n        if(req==PICK_MUSIC){ selectedMusic=uri; Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT); create.addCategory(Intent.CATEGORY_OPENABLE); create.setType("video/mp4"); create.putExtra(Intent.EXTRA_TITLE,"Studio_Music_"+System.currentTimeMillis()+".mp4"); startActivityForResult(create,SAVE_MUSIC_VIDEO); return; }\n        if(req==SAVE_MUSIC_VIDEO){ exportVideoWithMusic(uri); return; }
+        if(req==SAVE_TRIMMED_VIDEO){ exportTrimmedVideo(uri); return; }
+        if(req==PICK_MUSIC){ try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){} selectedMusic=uri; Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT); create.addCategory(Intent.CATEGORY_OPENABLE); create.setType("video/mp4"); create.putExtra(Intent.EXTRA_TITLE,"Studio_Music_"+System.currentTimeMillis()+".mp4"); startActivityForResult(create,SAVE_MUSIC_VIDEO); return; }
+        if(req==SAVE_MUSIC_VIDEO){ exportVideoWithMusic(uri); return; }
         try { getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch(Exception ignored){}
         if(req==PICK_IMAGE){ currentImageUri=uri; try(InputStream in=getContentResolver().openInputStream(uri)){
             BitmapFactory.Options o=new BitmapFactory.Options(); o.inJustDecodeBounds=true;
